@@ -31,7 +31,7 @@
 
         <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:12px; background:#f8f9fa; border:1px solid #e0e6ed; border-radius:8px; padding:8px 14px;">
             <label style="display:flex; align-items:center; gap:6px; font-weight:bold; color:#34495e; font-size:13.5px; cursor:pointer; margin:0;">
-                <input type="checkbox" id="showZero" onchange="render()"> แสดงรายการที่ไม่มียอดและไม่มีความเคลื่อนไหว (ช่อง (3)–(11) เป็น 0 ทั้งหมด)
+                <input type="checkbox" id="showZero" onchange="render()"> แสดงรายการที่ PO (9), PR (10) และ ยังไม่ดำเนินการ (11) เป็น 0 ทั้งหมด
             </label>
             <span id="rowInfo" style="font-size:13px; color:#7f8c8d;"></span>
         </div>
@@ -114,7 +114,7 @@
         });
 
         document.getElementById('budgetBody').innerHTML = h || '<tr><td colspan="10" style="text-align:center; padding: 20px;">ไม่มีรายการ</td></tr>';
-        document.getElementById('rowInfo').innerText = `แสดง ${rows.length} รายการ` + (hidden ? ` (ซ่อน ${hidden} รายการที่ช่อง (3)–(11) เป็น 0 ทั้งหมด)` : '');
+        document.getElementById('rowInfo').innerText = `แสดง ${rows.length} รายการ` + (hidden ? ` (ซ่อน ${hidden} รายการที่ PO, PR และ ยังไม่ดำเนินการ เป็น 0 ทั้งหมด)` : '');
 
         for(let i=3; i<=11; i++) {
             document.getElementById(`sum${i}`).innerText = fmt(sums[i]);

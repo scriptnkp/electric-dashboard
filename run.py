@@ -429,7 +429,7 @@ for line in lines:
 budget_data = []
 def process_budget_file(file_path, file_type):
     # อ่านไฟล์งบ (C/I/P) เอาทุก WBS ที่เป็น NPN (และ AED/POP เฉพาะงบ C)
-    # แถวที่ช่อง (3)-(11) เป็น 0 ทั้งหมด จะใส่ Zero=True ให้หน้า budget.html ซ่อนไว้ตามค่าเริ่มต้น (ติ๊กเปิดดูได้)
+    # แถวที่ PO (9), PR (10) และ ยังไม่ดำเนินการ (11) เป็น 0 ทั้งหมด จะใส่ Zero=True ให้หน้า budget.html ซ่อนไว้ตามค่าเริ่มต้น (ติ๊กเปิดดูได้)
     try:
         with open(file_path, 'r', encoding='cp874', errors='replace') as f: lines = f.readlines()
     except FileNotFoundError:
@@ -456,7 +456,7 @@ def process_budget_file(file_path, file_type):
                     'WBS': wbs, 'Project_Name': wbs_names_map.get(wbs, '-'),
                     'Col3': cols[0], 'Col4': cols[1], 'Col5': cols[2], 'Col6': cols[3],
                     'Col7': cols[4], 'Col8': cols[5], 'Col9': cols[6], 'Col10': cols[7],
-                    'Col11': cols[8], 'Zero': all(abs(v) < 0.005 for v in cols)
+                    'Col11': cols[8], 'Zero': all(abs(v) < 0.005 for v in cols[6:9])
                 })
 
 process_budget_file(file_budget_c, 'C')
