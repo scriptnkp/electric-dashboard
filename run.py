@@ -428,32 +428,36 @@ for line in lines:
 
 budget_data = []
 def process_budget_file(file_path, file_type):
+    # อ่านไฟล์งบ (C/I/P) เอาทุก WBS ที่เป็น NPN (และ AED/POP เฉพาะงบ C)
+    # แถวที่ช่อง (3)-(11) เป็น 0 ทั้งหมด จะใส่ Zero=True ให้หน้า budget.html ซ่อนไว้ตามค่าเริ่มต้น (ติ๊กเปิดดูได้)
     try:
-        with open(file_path, 'r', encoding='cp874') as f: lines = f.readlines()
-        for line in lines:
-            if line.startswith('|') and 'WBS' not in line and 'รายการ' not in line and 'รวม' not in line:
-                parts = line.split('|')
-                if len(parts) >= 14:
-                    wbs = parts[3].strip()
-                    if not wbs: continue
+        with open(file_path, 'r', encoding='cp874', errors='replace') as f: lines = f.readlines()
+    except FileNotFoundError:
+        print(f'ไม่พบไฟล์งบ {file_path}')
+        return
+    for line in lines:
+        if line.startswith('|') and 'WBS' not in line and 'รายการ' not in line and 'รวม' not in line:
+            parts = line.split('|')
+            if len(parts) >= 14:
+                wbs = parts[3].strip()
+                if not wbs: continue
 
-                    def get_val(idx):
-                        try: return float(parts[idx].strip().replace(',', ''))
-                        except: return 0.0
+                def get_val(idx):
+                    try: return float(parts[idx].strip().replace(',', ''))
+                    except: return 0.0
 
-                    col_remain_11 = get_val(14)
-                    show = False
-                    if 'NPN' in wbs: show = True
-                    elif file_type == 'C' and ('AED' in wbs or 'POP' in wbs): show = True
+                show = False
+                if 'NPN' in wbs: show = True
+                elif file_type == 'C' and ('AED' in wbs or 'POP' in wbs): show = True
+                if not show: continue
 
-                    if col_remain_11 > 0 and show:
-                        budget_data.append({
-                            'WBS': wbs, 'Project_Name': wbs_names_map.get(wbs, '-'),
-                            'Col3': get_val(6), 'Col4': get_val(7), 'Col5': get_val(8), 'Col6': get_val(9),
-                            'Col7': get_val(10), 'Col8': get_val(11), 'Col9': get_val(12), 'Col10': get_val(13),
-                            'Col11': col_remain_11
-                        })
-    except: pass
+                cols = [get_val(i) for i in range(6, 15)]   # ช่อง (3)..(11)
+                budget_data.append({
+                    'WBS': wbs, 'Project_Name': wbs_names_map.get(wbs, '-'),
+                    'Col3': cols[0], 'Col4': cols[1], 'Col5': cols[2], 'Col6': cols[3],
+                    'Col7': cols[4], 'Col8': cols[5], 'Col9': cols[6], 'Col10': cols[7],
+                    'Col11': cols[8], 'Zero': all(abs(v) < 0.005 for v in cols)
+                })
 
 process_budget_file(file_budget_c, 'C')
 process_budget_file(file_budget_i, 'I')

@@ -29,6 +29,13 @@
             💰 รายการวงเงินงบประมาณ (NPN ทั้งหมด, และ AED/POP เฉพาะงบ C)
         </h2>
 
+        <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:12px; background:#f8f9fa; border:1px solid #e0e6ed; border-radius:8px; padding:8px 14px;">
+            <label style="display:flex; align-items:center; gap:6px; font-weight:bold; color:#34495e; font-size:13.5px; cursor:pointer; margin:0;">
+                <input type="checkbox" id="showZero" onchange="render()"> แสดงรายการที่ไม่มียอดและไม่มีความเคลื่อนไหว (ช่อง (3)–(11) เป็น 0 ทั้งหมด)
+            </label>
+            <span id="rowInfo" style="font-size:13px; color:#7f8c8d;"></span>
+        </div>
+
         <div class="table-wrapper">
             <table>
                 <thead>
@@ -73,34 +80,44 @@
             return;
         }
 
+        render();
+    }
+
+    function render() {
+        const showZero = document.getElementById('showZero').checked;
+        const fmt = n => n.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const rows = budgetData.filter(r => showZero || !r.Zero);
+        const hidden = budgetData.length - rows.length;
+
         let h = '';
         let sums = { 3:0, 4:0, 5:0, 6:0, 7:0, 8:0, 9:0, 10:0, 11:0 };
 
-        budgetData.forEach(r => {
+        rows.forEach(r => {
             sums[3] += r.Col3; sums[4] += r.Col4; sums[5] += r.Col5;
             sums[6] += r.Col6; sums[7] += r.Col7; sums[8] += r.Col8;
             sums[9] += r.Col9; sums[10] += r.Col10; sums[11] += r.Col11;
 
             let projNameHtml = r.Project_Name !== '-' ? `<br><span style="font-size: 12px; color: #7f8c8d; font-weight: normal;">${r.Project_Name}</span>` : '';
 
-            h += `<tr>
+            h += `<tr${r.Zero ? ' style="opacity:0.55;"' : ''}>
                 <td><b>${r.WBS}</b>${projNameHtml}</td>
-                <td class="num-col">${r.Col3.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                <td class="num-col">${r.Col4.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                <td class="num-col" style="color:#2980b9; font-weight:bold;">${r.Col5.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                <td class="num-col">${r.Col6.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                <td class="num-col">${r.Col7.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                <td class="num-col">${r.Col8.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                <td class="num-col">${r.Col9.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                <td class="num-col">${r.Col10.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                <td class="num-col" style="color:#e74c3c; font-weight:bold;">${r.Col11.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+                <td class="num-col">${fmt(r.Col3)}</td>
+                <td class="num-col">${fmt(r.Col4)}</td>
+                <td class="num-col" style="color:#2980b9; font-weight:bold;">${fmt(r.Col5)}</td>
+                <td class="num-col">${fmt(r.Col6)}</td>
+                <td class="num-col">${fmt(r.Col7)}</td>
+                <td class="num-col">${fmt(r.Col8)}</td>
+                <td class="num-col">${fmt(r.Col9)}</td>
+                <td class="num-col">${fmt(r.Col10)}</td>
+                <td class="num-col" style="color:#e74c3c; font-weight:bold;">${fmt(r.Col11)}</td>
             </tr>`;
         });
 
-        document.getElementById('budgetBody').innerHTML = h;
+        document.getElementById('budgetBody').innerHTML = h || '<tr><td colspan="10" style="text-align:center; padding: 20px;">ไม่มีรายการ</td></tr>';
+        document.getElementById('rowInfo').innerText = `แสดง ${rows.length} รายการ` + (hidden ? ` (ซ่อน ${hidden} รายการที่ช่อง (3)–(11) เป็น 0 ทั้งหมด)` : '');
 
         for(let i=3; i<=11; i++) {
-            document.getElementById(`sum${i}`).innerText = sums[i].toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById(`sum${i}`).innerText = fmt(sums[i]);
         }
     }
 
