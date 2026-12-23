@@ -31,6 +31,10 @@
         .unit-card .u-name { font-size: 16px; font-weight: bold; color: #3e2723; margin-top: 2px; }
         .unit-card .u-st { font-size: 11.5px; color: #95a5a6; margin-top: 4px; }
 
+        .unit-card.total-card { border-color: #2e7d32; background: #f1f8e9; }
+        .unit-card.total-card:hover { border-color: #1b5e20; background: #dcedc8; }
+        .unit-card.total-card .u-code { color: #2e7d32; }
+        table.sel.static tr { cursor: default; }
         .u-saved { display: inline-block; margin-top: 6px; font-size: 11.5px; font-weight: bold; color: #1e8449; background: #e9f7ef; border-radius: 10px; padding: 1px 9px; }
         .save-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #f1f8e9; border: 1px solid #c5e1a5; border-radius: 8px; padding: 8px 14px; margin-bottom: 12px; font-size: 13px; color: #33691e; }
         .save-row .sr-status { font-weight: bold; }
@@ -173,6 +177,37 @@
             <div class="page-title">🔧 งานแก้ไฟ — เลือกหน่วยงาน</div>
             <div class="page-sub">เลือกหน่วยงานก่อน ระบบจะใช้ค่า Safety (ST) ของประเภทหน่วยงานนั้น และยอดคงคลังจากที่เก็บ (SLoc) ของหน่วยงานในไฟล์ MB52 (โรงงาน D060)</div>
             <div id="unitGroups"></div>
+        </div>
+
+        <!-- ยอดรวมแก้ไฟทั้งหมด -->
+        <div id="stepTotal" class="hidden">
+            <div class="unit-bar no-print">
+                <div>
+                    <div class="ub-title">📊 ยอดรวมแก้ไฟทั้งหมด</div>
+                    <div class="ub-sub" id="totSub"></div>
+                </div>
+                <button class="btn btn-gray" style="margin-left:auto;" onclick="backToUnits()">⬅ กลับไปเลือกหน่วยงาน</button>
+            </div>
+            <div class="tool-row">
+                <div><label>🔍 ค้นหารหัส / ชื่อ</label><input type="text" id="totSearch" style="width:260px;" placeholder="เช่น 1-04-003-0002 หรือ 1040030002 หรือ FUSE" oninput="renderTotal()"></div>
+                <label class="chk"><input type="checkbox" id="totHide" checked onchange="renderTotal()"> ซ่อนรายการที่ Safety = 0 และไม่มียอดแก้ไฟ</label>
+                <button class="btn btn-green" onclick="exportTotal()">📥 Export Excel (.xlsx)</button>
+                <span id="totCount" style="font-size:13px; color:#7f8c8d; align-self:center;"></span>
+            </div>
+            <div class="tbl-wrap">
+                <table class="sel static">
+                    <thead>
+                        <tr>
+                            <th>รหัส</th>
+                            <th style="min-width:300px;">คำอธิบาย</th>
+                            <th>Safety<br>(รวมทุกหน่วย)</th>
+                            <th class="h-diff">MB52<br>(แก้ไฟทุก slot)</th>
+                            <th>MB52<br>(พัสดุ)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="totBody"></tbody>
+                </table>
+            </div>
         </div>
 
         <!-- ขั้นที่ 2 : เลือกอุปกรณ์ -->
@@ -365,11 +400,15 @@
 
         const h = (location.hash || '').replace('#', '');
         if (UNIT_INDEX[h] && typeof stData !== 'undefined' && stData.length) selectUnit(h);
+        else if (h === 'total') openTotal();
     }
 
     function renderUnitCards() {
         const store = loadStore();
-        document.getElementById('unitGroups').innerHTML = UNIT_GROUPS.map(g => `
+        document.getElementById('unitGroups').innerHTML = `
+            <div class="unit-group"><h3>ภาพรวมทุกหน่วย</h3><div class="unit-grid">
+                <button class="unit-card total-card" onclick="openTotal()"><div class="u-code">รวม ${Object.keys(UNIT_INDEX).length} หน่วยงาน</div><div class="u-name">📊 ยอดรวมแก้ไฟทั้งหมด</div><div class="u-st">Safety รวม · MB52 แก้ไฟทุก slot · MB52 พัสดุ</div></button>
+            </div></div>` + UNIT_GROUPS.map(g => `
             <div class="unit-group"><h3>${g.title}</h3><div class="unit-grid">
             ${g.units.map(([code, name]) => `<button class="unit-card" onclick="selectUnit('${code}')">
                 <div class="u-code">SLoc ${code}</div><div class="u-name">${name}</div><div class="u-st">ค่า ST: ${g.typeName}</div>
@@ -568,6 +607,68 @@
     }
     function clearGhToken() { try { localStorage.removeItem(GH_TOKEN_KEY); } catch (e) { } $('ghMsg').style.color = '#1e8449'; $('ghMsg').innerText = '🗑️ ลบ Token ออกจากเครื่องนี้แล้ว'; updateSaveStatus(); }
 
+    // ---------- ยอดรวมแก้ไฟทั้งหมด ----------
+    // Safety รวม = Σ (ค่า ST ของประเภทหน่วย) ทุกหน่วย = กฟจ x จำนวน กฟจ + กฟส x จำนวน กฟส + กฟย x จำนวน กฟย
+    // MB52 (แก้ไฟทุก slot) = รวมยอดที่ใช้ได้ของที่เก็บของทุกหน่วยงาน | MB52 (พัสดุ) = ที่เก็บ 0021-0024
+    function totalRows() {
+        const cnt = { J: 0, S: 0, Y: 0 };
+        Object.values(UNIT_INDEX).forEach(u => { cnt[u.type]++; });
+        const codes = Object.keys(UNIT_INDEX);
+        return stData.map(it => {
+            let own = 0;
+            codes.forEach(c => { own += (stockByLoc[c] || {})[it.Mat] || 0; });
+            return { mat: it.Mat, desc: it.Desc, st: cnt.J * (it.J || 0) + cnt.S * (it.S || 0) + cnt.Y * (it.Y || 0), own, wh: whStock[it.Mat] || 0 };
+        });
+    }
+    function shownTotalRows() {
+        const hide = document.getElementById('totHide').checked;
+        const terms = document.getElementById('totSearch').value.split(/[,;\n]/).map(t => t.trim().toUpperCase()).filter(Boolean)
+            .map(t => ({ raw: t, code: t.replace(/[\s-]/g, '') })).filter(t => t.code);
+        return totalRows().filter(r => {
+            if (hide && r.st === 0 && r.own === 0) return false;
+            if (terms.length) {
+                const c = r.mat.toUpperCase().replace(/[\s-]/g, ''), d = r.desc.toUpperCase();
+                if (!terms.some(t => c.includes(t.code) || d.includes(t.raw))) return false;
+            }
+            return true;
+        });
+    }
+    function renderTotal() {
+        const list = shownTotalRows();
+        document.getElementById('totBody').innerHTML = list.map(r => `<tr>
+            <td class="ctr">${r.mat}</td><td>${esc(r.desc)}</td>
+            <td class="ctr">${fmt(r.st)}</td><td class="c-diff">${blank0(r.own)}</td><td class="n">${blank0(r.wh)}</td></tr>`).join('')
+            || '<tr><td colspan="5" style="text-align:center; padding:20px;">ไม่มีรายการที่ตรงกับเงื่อนไข</td></tr>';
+        document.getElementById('totCount').innerText = `แสดง ${list.length} รายการ`;
+    }
+    function openTotal() {
+        if (typeof stData === 'undefined' || !stData.length) return;
+        const cnt = { J: 0, S: 0, Y: 0 };
+        Object.values(UNIT_INDEX).forEach(u => { cnt[u.type]++; });
+        document.getElementById('totSub').innerText = `Safety รวม = กฟจ ×${cnt.J} + กฟส ×${cnt.S} + กฟย ×${cnt.Y} หน่วยงาน | MB52 (แก้ไฟทุก slot) = รวมที่เก็บ ${Object.keys(UNIT_INDEX).join(', ')} | MB52 (พัสดุ) = ที่เก็บ 0021–0024 | โรงงาน ${PLANT} เท่านั้น`;
+        history.replaceState(null, '', '#total');
+        ['stepUnit', 'stepSelect', 'stepForm'].forEach(id => document.getElementById(id).classList.add('hidden'));
+        document.getElementById('stepTotal').classList.remove('hidden');
+        renderTotal();
+        window.scrollTo(0, 0);
+    }
+    function exportTotal() {
+        const list = shownTotalRows();
+        const aoa = [
+            ['ยอดรวมแก้ไฟทั้งหมด'],
+            [document.getElementById('totSub').innerText],
+            ['ข้อมูล MB52 ในระบบ: ' + (typeof lastUpdated !== 'undefined' ? lastUpdated : '-')],
+            [],
+            ['รหัส', 'คำอธิบาย', 'Safety (รวมทุกหน่วย)', 'MB52 (แก้ไฟทุก slot)', 'MB52 (พัสดุ)'],
+            ...list.map(r => [r.mat, r.desc, r.st, r.own || '', r.wh || ''])
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = [{ wch: 16 }, { wch: 55 }, { wch: 20 }, { wch: 22 }, { wch: 16 }];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'ยอดรวมแก้ไฟ');
+        XLSX.writeFile(wb, 'ยอดรวมแก้ไฟทั้งหมด_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+    }
+
     // ---------- ขั้นที่ 1 -> 2 ----------
     function selectUnit(code) {
         const u = UNIT_INDEX[code];
@@ -585,6 +686,7 @@
         document.getElementById('ubTitle').innerText = `🔧 ${u.name}  (SLoc ${u.code})`;
         document.getElementById('ubSub').innerText = `ใช้ค่า Safety ของ ${u.typeName} | MB52 (แก้ไฟ) = ที่เก็บ ${u.code} | MB52 (พัสดุ) = ที่เก็บ 0021–0024 | โรงงาน ${PLANT} เท่านั้น`;
         document.getElementById('stepUnit').classList.add('hidden');
+        document.getElementById('stepTotal').classList.add('hidden');
         document.getElementById('stepForm').classList.add('hidden');
         document.getElementById('stepSelect').classList.remove('hidden');
         document.getElementById('searchBox').value = '';
@@ -598,6 +700,7 @@
         history.replaceState(null, '', location.pathname);
         renderUnitCards();
         document.getElementById('stepSelect').classList.add('hidden');
+        document.getElementById('stepTotal').classList.add('hidden');
         document.getElementById('stepForm').classList.add('hidden');
         document.getElementById('stepUnit').classList.remove('hidden');
         window.scrollTo(0, 0);
