@@ -35,6 +35,19 @@
         .unit-card.total-card:hover { border-color: #1b5e20; background: #dcedc8; }
         .unit-card.total-card .u-code { color: #2e7d32; }
         table.sel.static tr { cursor: default; }
+        /* ตารางยอดรวมแก้ไฟ (รูปแบบเดียวกับตัวอย่าง) */
+        table.tot { width: 100%; min-width: 0; border-collapse: collapse; font-size: 14px; white-space: normal; }
+        table.tot th { position: sticky; top: 0; z-index: 5; background: #e1bee7; color: #212121; padding: 9px 8px; text-align: center; cursor: pointer; user-select: none; border: none; }
+        table.tot th:hover { background: #d1a9d9; }
+        table.tot th .sa { font-size: 10px; margin-left: 4px; color: #6a1b9a; }
+        table.tot td { padding: 7px 8px; text-align: center; border: none; border-bottom: 1px solid #f0e6f2; }
+        table.tot td.l { text-align: left; }
+        table.tot tbody tr:nth-child(odd) td { background: #ffecb3; }
+        table.tot tbody tr:nth-child(even) td { background: #fff; }
+        table.tot td.ord { font-weight: bold; color: #c0392b; }
+        .tot-pager { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 8px 4px; font-size: 13px; color: #34495e; }
+        .tot-pager button { border: 1px solid #ccc; background: #fff; border-radius: 4px; padding: 3px 12px; cursor: pointer; font-size: 15px; }
+        .tot-pager button:disabled { opacity: 0.35; cursor: not-allowed; }
         .u-saved { display: inline-block; margin-top: 6px; font-size: 11.5px; font-weight: bold; color: #1e8449; background: #e9f7ef; border-radius: 10px; padding: 1px 9px; }
         .save-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #f1f8e9; border: 1px solid #c5e1a5; border-radius: 8px; padding: 8px 14px; margin-bottom: 12px; font-size: 13px; color: #33691e; }
         .save-row .sr-status { font-weight: bold; }
@@ -189,26 +202,30 @@
                 <button class="btn btn-gray" style="margin-left:auto;" onclick="backToUnits()">⬅ กลับไปเลือกหน่วยงาน</button>
             </div>
             <div class="tool-row">
-                <div><label>🔍 ค้นหารหัส / ชื่อ</label><input type="text" id="totSearch" style="width:260px;" placeholder="เช่น 1-04-003-0002 หรือ 1040030002 หรือ FUSE" oninput="renderTotal()"></div>
-                <label class="chk"><input type="checkbox" id="totHide" checked onchange="renderTotal()"> ซ่อนรายการที่ Safety = 0 และไม่มียอดแก้ไฟ</label>
+                <div><label>🔍 ค้นหารหัส / ชื่อ</label><input type="text" id="totSearch" style="width:260px;" placeholder="เช่น 1-04-003-0002 หรือ 1040030002 หรือ FUSE" oninput="totPage = 1; renderTotal()"></div>
+                <label class="chk"><input type="checkbox" id="totOrderOnly" onchange="totPage = 1; renderTotal()"> เฉพาะรายการที่ถึงจุดสั่งซื้อ (MB52 ต่ำกว่า Min 40%)</label>
                 <button class="btn btn-green" onclick="exportTotal()">📥 Export Excel (.xlsx)</button>
-                <span id="totCount" style="font-size:13px; color:#7f8c8d; align-self:center;"></span>
             </div>
-            <div class="tbl-wrap">
-                <table class="sel static">
+            <div class="tbl-wrap" style="border-color:#d1c4e9;">
+                <table class="tot">
                     <thead>
                         <tr>
-                            <th>รหัส</th>
-                            <th style="min-width:300px;">คำอธิบาย</th>
-                            <th>Safety<br>(รวมทุกหน่วย)</th>
-                            <th>MB52<br>(แก้ไฟทุก slot)</th>
-                            <th>MB52<br>(พัสดุ)</th>
-                            <th class="h-diff">ผลต่าง</th>
-                            <th class="h-over">เกินกำหนด ST</th>
+                            <th onclick="sortTotal('mat')" style="min-width:120px;">รหัส<span class="sa" data-k="mat"></span></th>
+                            <th onclick="sortTotal('desc')" style="min-width:300px; text-align:left;">คำอธิบาย<span class="sa" data-k="desc"></span></th>
+                            <th onclick="sortTotal('st')">Safety<span class="sa" data-k="st"></span></th>
+                            <th onclick="sortTotal('wh')">MB52<span class="sa" data-k="wh"></span></th>
+                            <th onclick="sortTotal('min')">MB52-Min 40%<span class="sa" data-k="min"></span></th>
+                            <th onclick="sortTotal('order')">จุดสั่งซื้อ<span class="sa" data-k="order"></span></th>
+                            <th onclick="sortTotal('buy')">จัดซื้อ<span class="sa" data-k="buy"></span></th>
                         </tr>
                     </thead>
                     <tbody id="totBody"></tbody>
                 </table>
+            </div>
+            <div class="tot-pager">
+                <span id="totInfo"></span>
+                <button id="totPrev" onclick="totGo(-1)">‹</button>
+                <button id="totNext" onclick="totGo(1)">›</button>
             </div>
         </div>
 
@@ -409,7 +426,7 @@
         const store = loadStore();
         document.getElementById('unitGroups').innerHTML = `
             <div class="unit-group"><h3>ภาพรวมทุกหน่วย</h3><div class="unit-grid">
-                <button class="unit-card total-card" onclick="openTotal()"><div class="u-code">รวม ${Object.keys(UNIT_INDEX).length} หน่วยงาน</div><div class="u-name">📊 ยอดรวมแก้ไฟทั้งหมด</div><div class="u-st">Safety รวม · MB52 แก้ไฟทุก slot · MB52 พัสดุ</div></button>
+                <button class="unit-card total-card" onclick="openTotal()"><div class="u-code">รวม ${Object.keys(UNIT_INDEX).length} หน่วยงาน</div><div class="u-name">📊 ยอดรวมแก้ไฟทั้งหมด</div><div class="u-st">Safety รวม · MB52 พัสดุ · จุดสั่งซื้อ · จัดซื้อ</div></button>
             </div></div>` + UNIT_GROUPS.map(g => `
             <div class="unit-group"><h3>${g.title}</h3><div class="unit-grid">
             ${g.units.map(([code, name]) => `<button class="unit-card" onclick="selectUnit('${code}')">
@@ -610,52 +627,78 @@
     function clearGhToken() { try { localStorage.removeItem(GH_TOKEN_KEY); } catch (e) { } $('ghMsg').style.color = '#1e8449'; $('ghMsg').innerText = '🗑️ ลบ Token ออกจากเครื่องนี้แล้ว'; updateSaveStatus(); }
 
     // ---------- ยอดรวมแก้ไฟทั้งหมด ----------
-    // Safety รวม = Σ (ค่า ST ของประเภทหน่วย) ทุกหน่วย = กฟจ x จำนวน กฟจ + กฟส x จำนวน กฟส + กฟย x จำนวน กฟย
-    // MB52 (แก้ไฟทุก slot) = รวมยอดที่ใช้ได้ของที่เก็บของทุกหน่วยงาน | MB52 (พัสดุ) = ที่เก็บ 0021-0024
+    // Safety     = ผลรวมค่า ST ทุกหน่วย = กฟจ x จำนวน กฟจ + กฟส x จำนวน กฟส + กฟย x จำนวน กฟย
+    // MB52       = ยอดที่ใช้ได้ของที่เก็บพัสดุ 0021-0024 (D060)
+    // Min 40%    = ปัดเศษ (Safety x 40%)
+    // จุดสั่งซื้อ  = ถ้า MB52 < Min 40% -> Safety - MB52 (ปริมาณที่ควรสั่งซื้อ) ไม่เช่นนั้น "-"
+    // จัดซื้อ     = ปริมาณที่อยู่ระหว่างจัดซื้อ (PR/PO รอรับของ) จากหน้ารายการจัดซื้อ
+    const TOT_PAGE = 100;
+    let totPage = 1, totSortKey = 'mat', totSortDir = 1, purchQty = null;
+
     function totalRows() {
+        if (!purchQty) {
+            purchQty = {};
+            if (typeof purchaseData !== 'undefined') purchaseData.forEach(r => { purchQty[r.Mat] = (purchQty[r.Mat] || 0) + (Number(r.Qty) || 0); });
+        }
         const cnt = { J: 0, S: 0, Y: 0 };
         Object.values(UNIT_INDEX).forEach(u => { cnt[u.type]++; });
-        const codes = Object.keys(UNIT_INDEX);
         return stData.map(it => {
-            let own = 0;
-            codes.forEach(c => { own += (stockByLoc[c] || {})[it.Mat] || 0; });
-            const st = cnt.J * (it.J || 0) + cnt.S * (it.S || 0) + cnt.Y * (it.Y || 0), wh = whStock[it.Mat] || 0;
-            return { mat: it.Mat, desc: it.Desc, st, own, wh, ...calc(st, own, wh) };
+            const st = cnt.J * (it.J || 0) + cnt.S * (it.S || 0) + cnt.Y * (it.Y || 0);
+            const wh = Math.round((whStock[it.Mat] || 0) * 1000) / 1000;
+            const min = Math.round(st * 0.4);
+            const order = wh < min ? Math.round((st - wh) * 1000) / 1000 : null;
+            return { mat: it.Mat, desc: it.Desc, st, wh, min, order, buy: Math.round((purchQty[it.Mat] || 0) * 1000) / 1000 };
         });
     }
     function shownTotalRows() {
-        const hide = document.getElementById('totHide').checked;
+        const orderOnly = document.getElementById('totOrderOnly').checked;
         const terms = document.getElementById('totSearch').value.split(/[,;\n]/).map(t => t.trim().toUpperCase()).filter(Boolean)
             .map(t => ({ raw: t, code: t.replace(/[\s-]/g, '') })).filter(t => t.code);
-        return totalRows().filter(r => {
-            if (hide && r.st === 0 && r.own === 0) return false;
+        const list = totalRows().filter(r => {
+            if (orderOnly && r.order === null) return false;
             if (terms.length) {
                 const c = r.mat.toUpperCase().replace(/[\s-]/g, ''), d = r.desc.toUpperCase();
                 if (!terms.some(t => c.includes(t.code) || d.includes(t.raw))) return false;
             }
             return true;
         });
+        const k = totSortKey, dir = totSortDir;
+        list.sort((a, b) => {
+            let x = a[k], y = b[k];
+            if (x === null) x = -Infinity; if (y === null) y = -Infinity;       // "-" ไว้ท้ายเมื่อเรียงมาก->น้อย
+            if (typeof x === 'string') return x.localeCompare(y, undefined, { numeric: true }) * dir;
+            return (x - y) * dir || a.mat.localeCompare(b.mat);
+        });
+        return list;
     }
+    function sortTotal(k) {
+        if (totSortKey === k) totSortDir = -totSortDir; else { totSortKey = k; totSortDir = 1; }
+        totPage = 1; renderTotal();
+    }
+    function totGo(d) { totPage += d; renderTotal(); }
     function renderTotal() {
         const list = shownTotalRows();
-        document.getElementById('totBody').innerHTML = list.map(r => {
-            const cls = r.key === 'short' || r.key === 'over' ? 'bad' : (r.key === 'full' ? 'full' : (r.key === 'none' ? 'none' : ''));
-            return `<tr class="${r.key === 'over' ? 'row-over' : ''}">
-            <td class="ctr">${r.mat}</td><td>${esc(r.desc)}</td>
-            <td class="ctr">${fmt(r.st)}</td><td class="n">${blank0(r.own)}</td><td class="n">${blank0(r.wh)}</td>
-            <td class="c-diff ${cls}">${esc(r.text)}</td><td class="c-over">${r.excess != null ? fmt(r.excess) : ''}</td></tr>`;
-        }).join('') || '<tr><td colspan="7" style="text-align:center; padding:20px;">ไม่มีรายการที่ตรงกับเงื่อนไข</td></tr>';
-        document.getElementById('totCount').innerText = `แสดง ${list.length} รายการ`;
+        const pages = Math.max(1, Math.ceil(list.length / TOT_PAGE));
+        if (totPage > pages) totPage = pages; if (totPage < 1) totPage = 1;
+        const start = (totPage - 1) * TOT_PAGE, slice = list.slice(start, start + TOT_PAGE);
+        document.getElementById('totBody').innerHTML = slice.map(r => `<tr>
+            <td>${r.mat}</td><td class="l">${esc(r.desc)}</td><td>${fmt(r.st)}</td><td>${fmt(r.wh)}</td><td>${fmt(r.min)}</td>
+            <td class="${r.order !== null ? 'ord' : ''}">${r.order !== null ? fmt(r.order) : '-'}</td><td>${fmt(r.buy)}</td></tr>`).join('')
+            || '<tr><td colspan="7" style="text-align:center; padding:20px;">ไม่มีรายการที่ตรงกับเงื่อนไข</td></tr>';
+        document.querySelectorAll('table.tot th .sa').forEach(e => { e.innerText = e.dataset.k === totSortKey ? (totSortDir === 1 ? '▲' : '▼') : ''; });
+        document.getElementById('totInfo').innerText = list.length ? `${start + 1} - ${Math.min(start + TOT_PAGE, list.length)} / ${list.length}` : '0 / 0';
+        document.getElementById('totPrev').disabled = totPage <= 1;
+        document.getElementById('totNext').disabled = totPage >= pages;
     }
     function openTotal() {
         if (typeof stData === 'undefined' || !stData.length) return;
         const cnt = { J: 0, S: 0, Y: 0 };
         Object.values(UNIT_INDEX).forEach(u => { cnt[u.type]++; });
-        document.getElementById('totSub').innerText = `Safety รวม = กฟจ ×${cnt.J} + กฟส ×${cnt.S} + กฟย ×${cnt.Y} หน่วยงาน | MB52 (แก้ไฟทุก slot) = รวมที่เก็บ ${Object.keys(UNIT_INDEX).join(', ')} | MB52 (พัสดุ) = ที่เก็บ 0021–0024 | ผลต่าง/เกินกำหนด ST คำนวณจากยอดรวม (กติกาเดียวกับรายหน่วย) | โรงงาน ${PLANT} เท่านั้น`;
+        document.getElementById('totSub').innerText = `Safety = รวมทุกหน่วย (กฟจ ×${cnt.J} + กฟส ×${cnt.S} + กฟย ×${cnt.Y}) | MB52 = พัสดุ ที่เก็บ 0021–0024 (${PLANT}) | Min 40% = 40% ของ Safety | จุดสั่งซื้อ = Safety − MB52 เมื่อ MB52 ต่ำกว่า Min | จัดซื้อ = PR/PO ที่รอรับของ`;
         history.replaceState(null, '', '#total');
         ['stepUnit', 'stepSelect', 'stepForm'].forEach(id => document.getElementById(id).classList.add('hidden'));
         document.getElementById('stepTotal').classList.remove('hidden');
-        renderTotal();
+        totPage = 1; renderTotal();
         window.scrollTo(0, 0);
     }
     function exportTotal() {
@@ -665,11 +708,11 @@
             [document.getElementById('totSub').innerText],
             ['ข้อมูล MB52 ในระบบ: ' + (typeof lastUpdated !== 'undefined' ? lastUpdated : '-')],
             [],
-            ['รหัส', 'คำอธิบาย', 'Safety (รวมทุกหน่วย)', 'MB52 (แก้ไฟทุก slot)', 'MB52 (พัสดุ)', 'ผลต่าง', 'เกินกำหนด ST'],
-            ...list.map(r => [r.mat, r.desc, r.st, r.own || '', r.wh || '', r.key === 'none' ? '' : (r.diff != null ? r.diff : r.text), r.excess != null ? r.excess : ''])
+            ['รหัส', 'คำอธิบาย', 'Safety', 'MB52', 'MB52-Min 40%', 'จุดสั่งซื้อ', 'จัดซื้อ'],
+            ...list.map(r => [r.mat, r.desc, r.st, r.wh, r.min, r.order !== null ? r.order : '-', r.buy])
         ];
         const ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws['!cols'] = [{ wch: 16 }, { wch: 55 }, { wch: 20 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 14 }];
+        ws['!cols'] = [{ wch: 16 }, { wch: 55 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 12 }];
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'ยอดรวมแก้ไฟ');
         XLSX.writeFile(wb, 'ยอดรวมแก้ไฟทั้งหมด_' + new Date().toISOString().slice(0, 10) + '.xlsx');
