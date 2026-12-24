@@ -201,8 +201,10 @@
                             <th>รหัส</th>
                             <th style="min-width:300px;">คำอธิบาย</th>
                             <th>Safety<br>(รวมทุกหน่วย)</th>
-                            <th class="h-diff">MB52<br>(แก้ไฟทุก slot)</th>
+                            <th>MB52<br>(แก้ไฟทุก slot)</th>
                             <th>MB52<br>(พัสดุ)</th>
+                            <th class="h-diff">ผลต่าง</th>
+                            <th class="h-over">เกินกำหนด ST</th>
                         </tr>
                     </thead>
                     <tbody id="totBody"></tbody>
@@ -617,7 +619,8 @@
         return stData.map(it => {
             let own = 0;
             codes.forEach(c => { own += (stockByLoc[c] || {})[it.Mat] || 0; });
-            return { mat: it.Mat, desc: it.Desc, st: cnt.J * (it.J || 0) + cnt.S * (it.S || 0) + cnt.Y * (it.Y || 0), own, wh: whStock[it.Mat] || 0 };
+            const st = cnt.J * (it.J || 0) + cnt.S * (it.S || 0) + cnt.Y * (it.Y || 0), wh = whStock[it.Mat] || 0;
+            return { mat: it.Mat, desc: it.Desc, st, own, wh, ...calc(st, own, wh) };
         });
     }
     function shownTotalRows() {
@@ -635,17 +638,20 @@
     }
     function renderTotal() {
         const list = shownTotalRows();
-        document.getElementById('totBody').innerHTML = list.map(r => `<tr>
+        document.getElementById('totBody').innerHTML = list.map(r => {
+            const cls = r.key === 'short' || r.key === 'over' ? 'bad' : (r.key === 'full' ? 'full' : (r.key === 'none' ? 'none' : ''));
+            return `<tr class="${r.key === 'over' ? 'row-over' : ''}">
             <td class="ctr">${r.mat}</td><td>${esc(r.desc)}</td>
-            <td class="ctr">${fmt(r.st)}</td><td class="c-diff">${blank0(r.own)}</td><td class="n">${blank0(r.wh)}</td></tr>`).join('')
-            || '<tr><td colspan="5" style="text-align:center; padding:20px;">ไม่มีรายการที่ตรงกับเงื่อนไข</td></tr>';
+            <td class="ctr">${fmt(r.st)}</td><td class="n">${blank0(r.own)}</td><td class="n">${blank0(r.wh)}</td>
+            <td class="c-diff ${cls}">${esc(r.text)}</td><td class="c-over">${r.excess != null ? fmt(r.excess) : ''}</td></tr>`;
+        }).join('') || '<tr><td colspan="7" style="text-align:center; padding:20px;">ไม่มีรายการที่ตรงกับเงื่อนไข</td></tr>';
         document.getElementById('totCount').innerText = `แสดง ${list.length} รายการ`;
     }
     function openTotal() {
         if (typeof stData === 'undefined' || !stData.length) return;
         const cnt = { J: 0, S: 0, Y: 0 };
         Object.values(UNIT_INDEX).forEach(u => { cnt[u.type]++; });
-        document.getElementById('totSub').innerText = `Safety รวม = กฟจ ×${cnt.J} + กฟส ×${cnt.S} + กฟย ×${cnt.Y} หน่วยงาน | MB52 (แก้ไฟทุก slot) = รวมที่เก็บ ${Object.keys(UNIT_INDEX).join(', ')} | MB52 (พัสดุ) = ที่เก็บ 0021–0024 | โรงงาน ${PLANT} เท่านั้น`;
+        document.getElementById('totSub').innerText = `Safety รวม = กฟจ ×${cnt.J} + กฟส ×${cnt.S} + กฟย ×${cnt.Y} หน่วยงาน | MB52 (แก้ไฟทุก slot) = รวมที่เก็บ ${Object.keys(UNIT_INDEX).join(', ')} | MB52 (พัสดุ) = ที่เก็บ 0021–0024 | ผลต่าง/เกินกำหนด ST คำนวณจากยอดรวม (กติกาเดียวกับรายหน่วย) | โรงงาน ${PLANT} เท่านั้น`;
         history.replaceState(null, '', '#total');
         ['stepUnit', 'stepSelect', 'stepForm'].forEach(id => document.getElementById(id).classList.add('hidden'));
         document.getElementById('stepTotal').classList.remove('hidden');
@@ -659,11 +665,11 @@
             [document.getElementById('totSub').innerText],
             ['ข้อมูล MB52 ในระบบ: ' + (typeof lastUpdated !== 'undefined' ? lastUpdated : '-')],
             [],
-            ['รหัส', 'คำอธิบาย', 'Safety (รวมทุกหน่วย)', 'MB52 (แก้ไฟทุก slot)', 'MB52 (พัสดุ)'],
-            ...list.map(r => [r.mat, r.desc, r.st, r.own || '', r.wh || ''])
+            ['รหัส', 'คำอธิบาย', 'Safety (รวมทุกหน่วย)', 'MB52 (แก้ไฟทุก slot)', 'MB52 (พัสดุ)', 'ผลต่าง', 'เกินกำหนด ST'],
+            ...list.map(r => [r.mat, r.desc, r.st, r.own || '', r.wh || '', r.key === 'none' ? '' : (r.diff != null ? r.diff : r.text), r.excess != null ? r.excess : ''])
         ];
         const ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws['!cols'] = [{ wch: 16 }, { wch: 55 }, { wch: 20 }, { wch: 22 }, { wch: 16 }];
+        ws['!cols'] = [{ wch: 16 }, { wch: 55 }, { wch: 20 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 14 }];
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'ยอดรวมแก้ไฟ');
         XLSX.writeFile(wb, 'ยอดรวมแก้ไฟทั้งหมด_' + new Date().toISOString().slice(0, 10) + '.xlsx');
